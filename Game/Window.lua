@@ -56,6 +56,8 @@ end
 -- role-only icons were tried and dropped). The badge uses the plain role
 -- icons as the retail UI cuts them (67px cells on a 256px texture); the
 -- client's own GetTexCoordsForRole wins. No role: no badge, greyed icon.
+-- A solo player who ticked several roles gets one badge per role, the
+-- extra ones running right into the (empty) next member slot.
 -- The member's level sits on the icon's top-left corner.
 local ROLE_TEXTURE = "Interface\\LFGFrame\\UI-LFG-ICON-ROLES"
 local ROLE_GRID = { TANK = { 1, 2 }, HEALER = { 2, 1 }, DAMAGER = { 2, 2 } }
@@ -106,8 +108,24 @@ local function classColor(classFilename)
   return 1, 1, 1
 end
 
-local function roleText(role)
-  return L[role] or L.NO_ROLE
+local function roleText(roles)
+  if #roles == 0 then return L.NO_ROLE end
+  local names = {}
+  for i, role in ipairs(roles) do names[i] = L[role] or role end
+  return table.concat(names, "/")
+end
+
+local function setBadge(badge, role)
+  local l, r, t, b = roleCoords(role)
+  if l then
+    badge:SetTexture(ROLE_TEXTURE)
+    badge:SetTexCoord(l, r, t, b)
+    badge:Show()
+  else
+    badge:Hide()
+  end
+  badge.role = l and role or nil
+  return l ~= nil
 end
 
 -- ------------------------------------------------------------ result rows
@@ -146,24 +164,16 @@ local function updateRows()
           else
             icon:SetColorTexture(classColor(m.classFilename))
           end
-          local l, r, t, b = roleCoords(m.role)
-          icon:SetDesaturated(l == nil)
-          if l then
-            badge:SetTexture(ROLE_TEXTURE)
-            badge:SetTexCoord(l, r, t, b)
-            badge:Show()
-          else
-            badge:Hide()
-          end
-          badge.role = l and m.role or nil
+          icon:SetDesaturated(not setBadge(badge, m.roles[1]))
+          for j, extra in ipairs(row.moreBadges[k]) do setBadge(extra, m.roles[j + 1]) end
           icon:Show()
           local lvl = row.levels[k]
           lvl:SetText(tonumber(m.level) and tostring(m.level) or "")
           lvl:Show()
         else
-          badge.role = nil
+          setBadge(badge, nil)
+          for _, extra in ipairs(row.moreBadges[k]) do setBadge(extra, nil) end
           icon:Hide()
-          badge:Hide()
           row.levels[k]:Hide()
         end
       end
@@ -227,7 +237,7 @@ local function showMembers(row)
   for _, m in ipairs(data.members) do
     local r, g, b = classColor(m.classFilename)
     GameTooltip:AddDoubleLine(("%s%s"):format(m.name, m.isLeader and (" " .. L.LEADER_MARK) or ""),
-      ("%s %s %s"):format(tostring(m.level or "?"), m.class or "", roleText(m.role)), r, g, b, 1, 1, 1)
+      ("%s %s %s"):format(tostring(m.level or "?"), m.class or "", roleText(m.roles)), r, g, b, 1, 1, 1)
   end
   GameTooltip:Show()
 end
@@ -259,7 +269,7 @@ local function buildRow(parent, i)
   row.leader:ClearAllPoints()
   row.leader:SetPoint("LEFT", row, "LEFT", COL.leader[1], 8)
   -- Per member: a class icon with a role badge on its bottom-right corner.
-  row.classes, row.badges, row.levels = {}, {}, {}
+  row.classes, row.badges, row.moreBadges, row.levels = {}, {}, {}, {}
   for k = 1, 5 do
     local icon = row:CreateTexture(nil, "ARTWORK")
     icon:SetSize(MEMBER_SIZE, MEMBER_SIZE)
@@ -270,6 +280,16 @@ local function buildRow(parent, i)
     badge:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", 3, -3)
     badge:Hide()
     row.badges[k] = badge
+    row.moreBadges[k] = {}
+    local prev = badge
+    for j = 1, 2 do
+      local extra = row:CreateTexture(nil, "OVERLAY")
+      extra:SetSize(BADGE_SIZE, BADGE_SIZE)
+      extra:SetPoint("LEFT", prev, "RIGHT", 0, 0)
+      extra:Hide()
+      row.moreBadges[k][j] = extra
+      prev = extra
+    end
     -- The member's level, readable at a glance on the icon's top-left
     -- (the role badge has the bottom-right corner).
     local lvl = row:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")

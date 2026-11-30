@@ -35,6 +35,13 @@ function Listing.FromResult(resultID)
   elseif max > 5 then kind = "raid"
   else kind = "other"; max = 40 end -- 0 = no limit given
   local numMembers = tonumber(info.numMembers) or 1
+  -- A solo player's ticked roles; the server counts them as DPS whatever
+  -- they ticked (verified 2026-11-29: assignedRole=DAMAGER next to lfgRoles).
+  local soloRoles
+  if numMembers == 1 and C_LFGList.GetSearchResultPlayerInfo then
+    local ok, p = pcall(C_LFGList.GetSearchResultPlayerInfo, resultID, 1)
+    if ok and type(p) == "table" then soloRoles = ns.Rows.MemberRoles(nil, p.lfgRoles, true) end
+  end
   return {
     kind = kind,
     numMembers = numMembers,
@@ -48,5 +55,6 @@ function Listing.FromResult(resultID)
     -- Verified 2026-11-17: one-member listings look exactly like groups (with
     -- *_REMAINING counts), so they are judged like groups (docs/adr/0002).
     delisted = info.isDelisted == true,
+    soloRoles = soloRoles,
   }
 end

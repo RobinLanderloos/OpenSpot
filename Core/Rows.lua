@@ -13,6 +13,27 @@ function Rows.AgeText(seconds)
   return ("%dh %dm"):format(math.floor(minutes / 60), minutes % 60)
 end
 
+-- The roles to show for a member, as a list in TANK, HEALER, DAMAGER order.
+-- A player listed alone has no group role yet: the client reports them as
+-- DPS (`assignedRole`), while the roles they ticked when listing sit in
+-- `lfgRoles` ({ tank, healer, dps }), which is what Blizzard's window shows.
+-- Group members show their assigned role. "NONE"/nil: no roles.
+local ROLE_KEYS = { { "TANK", "tank" }, { "HEALER", "healer" }, { "DAMAGER", "dps" } }
+
+function Rows.MemberRoles(assignedRole, lfgRoles, solo)
+  local out = {}
+  if solo and type(lfgRoles) == "table" then
+    for _, k in ipairs(ROLE_KEYS) do
+      if lfgRoles[k[2]] or lfgRoles[k[1]] then out[#out + 1] = k[1] end
+    end
+    if #out > 0 then return out end
+  end
+  for _, k in ipairs(ROLE_KEYS) do
+    if assignedRole == k[1] then out[1] = k[1] end
+  end
+  return out
+end
+
 -- Whether a row belongs to one of the ticked activities (`ids`, a list).
 -- A listing can be posted for several activities at once; it matches when
 -- any of them is ticked. Guards against results from another search (e.g.

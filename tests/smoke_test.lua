@@ -130,7 +130,9 @@ local RESULTS = {
   [7] = { 799, 1, { 0, 0, 0, 1 } }, -- solo player without a role
   [8] = { 799, 2, { 0, 0, 2, 0 } }, -- DPS pair
   [9] = { 799, 1, { 0, 0, 1, 0 }, "Me" }, -- the player's own listing
-  [10] = { 799, 1, { 0, 1, 0, 0 } }, -- solo healer
+  -- Solo healer who ticked tank and healer when listing: like the client,
+  -- assignedRole says DPS, the ticks are in lfgRoles.
+  [10] = { 799, 1, { 0, 1, 0, 0 }, nil, { tank = true, healer = true, dps = false } },
 }
 local resultIDs = { 1, 2, 3, 4, 5, 6 }
 local listed -- activity of the player's own listing
@@ -162,8 +164,10 @@ _G.C_LFGList = {
     for k, r in ipairs({ "TANK", "HEALER", "DAMAGER", "NONE" }) do
       if not role and n <= c[k] then role = r elseif not role then n = n - c[k] end
     end
+    local lfgRoles = RESULTS[id][5]
     return { name = i == 1 and (RESULTS[id][4] or ("Leader" .. id)) or ("Member" .. id .. "-" .. i), classFilename = "MAGE",
-      className = "Mage", assignedRole = role, level = 20, isLeader = i == 1 }
+      className = "Mage", assignedRole = lfgRoles and "DAMAGER" or role, lfgRoles = lfgRoles, level = 20,
+      isLeader = i == 1 }
   end,
   GetAvailableRoles = function() return true, false, true end,
   ApplyToGroup = function(id, t, h, d) applied[id] = { t, h, d } end,
@@ -443,6 +447,12 @@ check("one DPS needed: the pair no longer fits", shownIDs() == "5,7", shownIDs()
 click(buttonText("DPS 1"), "RightButton")
 check("nothing needed: group full, only our own listing and other activities hidden",
   shownTexts():find("Your group is full", 1, true) and shownIDs() == "1,2,3,4,5,7,8,10", shownIDs())
+check("a solo player shows the roles they ticked, not the DPS the client assigns",
+  rowFor(10) and rawget(rowFor(10).badges[1], "role") == "TANK"
+  and visible(rowFor(10).moreBadges[1][1]) and rawget(rowFor(10).moreBadges[1][1], "role") == "HEALER"
+  and not visible(rowFor(10).moreBadges[1][2]))
+check("a solo player's open spots use their ticked roles", rowFor(10).open:GetText() == "T1 H1 D3",
+  rowFor(10).open:GetText())
 listed = nil
 fire("LFG_LIST_ACTIVE_ENTRY_UPDATE")
 check("delisting goes back to looking for a group", buttonText("Tank 1") ~= nil and visible(rowFor(5).open),

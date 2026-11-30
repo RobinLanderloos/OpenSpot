@@ -47,7 +47,8 @@ function Search.Run(categoryID, activityIDs)
   return ok, err
 end
 
--- Members of a result: { { name, class, classFilename, role, level, isLeader } }.
+-- Members of a result: { { name, class, classFilename, roles, level, isLeader } }
+-- (roles: see Rows.MemberRoles).
 function Search.Members(resultID, count)
   local out = {}
   if type(C.GetSearchResultPlayerInfo) ~= "function" then return out end
@@ -55,7 +56,8 @@ function Search.Members(resultID, count)
     local ok, p = pcall(C.GetSearchResultPlayerInfo, resultID, i)
     if ok and type(p) == "table" and p.name then
       out[#out + 1] = { name = p.name, class = p.className, classFilename = p.classFilename,
-        role = p.assignedRole, level = p.level, isLeader = p.isLeader }
+        roles = ns.Rows.MemberRoles(p.assignedRole, p.lfgRoles, (count or 5) == 1),
+        level = p.level, isLeader = p.isLeader }
     end
   end
   return out

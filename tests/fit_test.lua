@@ -147,3 +147,44 @@ test("recruit: delisted listings are hidden", function()
   local l = dungeon(0, 0, 1); l.delisted = true
   eq(Fit.Evaluate(l, recruit(0, 0, 3, 3)), false)
 end)
+
+-- A one-member listing whose player ticked `roles` when listing; the server
+-- counts them as DPS regardless.
+local function soloListing(roles)
+  local l = dungeon(0, 0, 1)
+  l.soloRoles = roles
+  return l
+end
+
+test("a solo healer leaves the healer spot taken and DPS open", function()
+  local l = soloListing({ "HEALER" })
+  eq(Fit.Evaluate(l, solo({ "HEALER" })), false, "healer")
+  eq(Fit.Evaluate(l, solo({ "DAMAGER" })), true, "dps")
+  local open = Fit.OpenSpots(l)
+  eq(open.TANK, 1); eq(open.HEALER, 0); eq(open.DAMAGER, 3)
+end)
+
+test("a solo player with several roles may take any of them", function()
+  local l = soloListing({ "TANK", "HEALER" })
+  eq(Fit.Evaluate(l, solo({ "TANK" })), true, "tank")
+  eq(Fit.Evaluate(l, solo({ "HEALER" })), true, "healer")
+  local open = Fit.OpenSpots(l)
+  eq(open.TANK, 1); eq(open.HEALER, 1); eq(open.DAMAGER, 3)
+end)
+
+test("a party needs one role choice of the solo player that fits everyone", function()
+  local l = soloListing({ "TANK", "HEALER" })
+  eq(Fit.Evaluate(l, { mode = "party", counts = { TANK = 1, HEALER = 1, DAMAGER = 0 }, size = 2 }), false, "tank+healer")
+  eq(Fit.Evaluate(l, { mode = "party", counts = { TANK = 1, HEALER = 0, DAMAGER = 2 }, size = 3 }), true, "tank+2 dps")
+end)
+
+test("recruiting: a solo player fits when one of their ticked roles is needed", function()
+  local l = soloListing({ "TANK", "HEALER" })
+  eq(Fit.Evaluate(l, { mode = "recruit", needs = { TANK = 0, HEALER = 1, DAMAGER = 3 }, free = 4 }), true, "healer needed")
+  eq(Fit.Evaluate(l, { mode = "recruit", needs = { TANK = 0, HEALER = 0, DAMAGER = 3 }, free = 4 }), false, "dps only")
+end)
+
+test("a solo player without ticked roles is judged on the server counts", function()
+  eq(Fit.Evaluate(soloListing({}), solo({ "HEALER" })), true)
+  eq(Fit.Evaluate(soloListing(nil), solo({ "DAMAGER" })), true)
+end)

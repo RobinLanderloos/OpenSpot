@@ -136,6 +136,14 @@ local function probeReport()
       Report.Add(("  member %d MemberInfo: %s"):format(i, call(C.GetSearchResultMemberInfo, picked, i)))
     end
     Report.Add("  LeaderInfo: " .. call(C.GetSearchResultLeaderInfo, picked))
+    -- A solo listing: its ticked roles (lfgRoles) vs the assigned DPS role.
+    for _, id in ipairs(results) do
+      local info = C.GetSearchResultInfo(id)
+      if info and info.numMembers == 1 then
+        Report.Add("solo result " .. id .. " PlayerInfo: " .. call(C.GetSearchResultPlayerInfo, id, 1))
+        break
+      end
+    end
   else
     Report.Add("no search results to probe members (search first)")
   end

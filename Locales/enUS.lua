@@ -54,7 +54,7 @@ ns.L = {
   EXPLAIN_SOLO = "Solo: groups with an open %s spot. Click a role to add or remove it.",
   EXPLAIN_PARTY = "Party of %d, joining: groups with room for all %d and %s spots open. Left-click +1, right-click -1.",
   EXPLAIN_PARTY_ANY = "Party of %d, joining: groups with room for all %d. Left-click a role to require its spots.",
-  EXPLAIN_RECRUIT = "Your party is listed, so recruiting: players to fill %s. Left-click +1, right-click -1. Delist to join a group instead.",
+  EXPLAIN_RECRUIT = "Looking for %s. Left-click +1, right-click -1. Delist to join a group instead.",
   EXPLAIN_RECRUIT_FULL = "Your party is listed and full: nothing to recruit. Delist to join a group instead.",
   HELP = "/openspot: open the window, /openspot settings, /openspot debug: write a report",
 }

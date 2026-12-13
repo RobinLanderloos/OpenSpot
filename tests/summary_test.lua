@@ -49,7 +49,7 @@ end)
 test("explain: a listed party recruits what it misses", function()
   local want = { mode = "recruit", free = 3, needs = { TANK = 0, HEALER = 1, DAMAGER = 2 } }
   eq(Summary.Explain(want),
-    "Your party is listed, so recruiting: players to fill 1 Healer and 2 DPS. Left-click +1, right-click -1. Delist to join a group instead.")
+    "Looking for 1 Healer and 2 DPS. Left-click +1, right-click -1. Delist to join a group instead.")
   want.needs, want.free = { TANK = 0, HEALER = 0, DAMAGER = 0 }, 0
   eq(Summary.Explain(want), "Your party is listed and full: nothing to recruit. Delist to join a group instead.")
 end)

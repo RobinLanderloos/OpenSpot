@@ -419,7 +419,7 @@ check("unlisted party still looks for groups", buttonText("Tank 1") ~= nil and s
 listed = 800
 fire("LFG_LIST_ACTIVE_ENTRY_UPDATE")
 check("listed party: buttons show needs", buttonText("DPS 3") ~= nil and buttonText("Tank 0") ~= nil, shownTexts())
-check("listed party: the line says recruiting", shownTexts():find("Your party is listed, so recruiting", 1, true) ~= nil, shownTexts())
+check("listed party: the line says what it looks for", shownTexts():find("Looking for 3 DPS.", 1, true) ~= nil, shownTexts())
 check("labelled Looking for", shownTexts():find("Looking for:", 1, true) ~= nil, shownTexts())
 check("listed activity ticked, other ticks kept",
   OpenSpotCharDB.activities[800] == true and OpenSpotCharDB.activities[799] == true)

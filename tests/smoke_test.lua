@@ -100,6 +100,9 @@ _G.tinsert = table.insert
 _G.C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
 _G.InCombatLockdown = function() return false end
 _G.SlashCmdList = {}
+local ctrlDown, sent = false, nil
+_G.IsControlKeyDown = function() return ctrlDown end
+_G.C_ChatInfo = { SendChatMessage = function(text, kind, _, target) sent = kind .. " " .. target .. ": " .. text end }
 _G.GetBuildInfo = function() return "1.60.1", "70938", "Nov 1 2026", 16001 end
 _G.time = function() return 1763100000 end
 _G.Settings = {
@@ -152,7 +155,8 @@ _G.C_LFGList = {
   GetSearchResults = function() return #resultIDs, resultIDs end,
   GetSearchResultInfo = function(id)
     local r = RESULTS[id]
-    return r and { searchResultID = id, activityIDs = r.ids or { r[1] }, numMembers = r[2], leaderName = r[4] or ("Leader" .. id), age = id * 10 }
+    return r and { searchResultID = id, activityIDs = r.ids or { r[1] }, numMembers = r[2], leaderName = r[4] or ("Leader" .. id), age = id * 10,
+      comment = r.comment or "" }
   end,
   GetSearchResultMemberCounts = function(id)
     local c = RESULTS[id][3]; return { TANK = c[1], HEALER = c[2], DAMAGER = c[3], NOROLE = c[4] }
@@ -175,6 +179,11 @@ _G.C_LFGList = {
   GetFilteredSearchResults = function() return #resultIDs, resultIDs end,
   HasActiveEntryInfo = function() return listed ~= nil end,
   GetActiveEntryInfo = function() return listed and { activityIDs = { listed } } end,
+  -- The shape ForeverDungeonJournal uses: { activityIDs = { id }, ... }.
+  CreateListing = function(data)
+    if type(data) ~= "table" or type(data.activityIDs) ~= "table" then error("Usage: C_LFGList.CreateListing(createData)") end
+    listed = data.activityIDs[1]
+  end,
 }
 
 -- Group state the tests change.
@@ -303,10 +312,15 @@ check("listings for unticked activities are hidden", shownIDs() == "1,2,3,4,5", 
 -- A listing posted for several activities shows the ticked one (seen in
 -- game 2026-11-18: Wailing Caverns + Deadmines + Ruins of Lordaeron).
 RESULTS[2].ids = { 900, 799 }
+RESULTS[2].comment = "The Skull of Axtroz"
 fire("LFG_LIST_SEARCH_RESULTS_RECEIVED")
 check("multi-activity listing kept and labelled by the ticked activity",
   shownIDs() == "1,2,3,4,5" and rowFor(2).activity.text == "Deadmines +1", rowFor(2) and rowFor(2).activity.text)
+check("a row shows what the listing is for", rowFor(2).comment:GetText() == "The Skull of Axtroz",
+  rowFor(2).comment:GetText())
+check("a row without a comment shows none", rowFor(1).comment:GetText() == "", rowFor(1).comment:GetText())
 RESULTS[2].ids = nil
+RESULTS[2].comment = nil
 fire("LFG_LIST_SEARCH_RESULTS_RECEIVED")
 click(find(function(w) return rawget(w, "activityID") == 900 and visible(w) end))
 fire("LFG_LIST_SEARCH_RESULTS_RECEIVED")
@@ -339,6 +353,29 @@ check("solo ticks are back after leaving", shownIDs() == "1,2,3,5,6", shownIDs()
 local row1 = rowFor(1)
 click(row1.whisper)
 check("Whisper opens a whisper to the leader", told == "Leader1", told)
+check("a plain click sends nothing", sent == nil, sent)
+
+-- Ctrl+click sends the message from the settings panel.
+told, ctrlDown = nil, true
+local hints = {}
+_G.print = function(text) hints[#hints + 1] = text end
+click(row1.whisper)
+_G.print = realPrint
+check("Ctrl+click without a message only points to Settings",
+  sent == nil and told == nil and hints[1] and hints[1]:find("Settings", 1, true), hints[1])
+local quickPanel = find(function(w) return rawget(w, "quickWhisper") end)
+check("settings have a Ctrl+click message box", quickPanel ~= nil)
+local quickBox = quickPanel.quickWhisper
+quickBox:SetText("  Hi, room for a mage?  ")
+quickBox.scripts.OnEditFocusLost(quickBox)
+check("the message is saved trimmed", OpenSpotDB.quickWhisper == "Hi, room for a mage?", OpenSpotDB.quickWhisper)
+click(row1.whisper)
+check("Ctrl+click sends it to the leader", sent == "WHISPER Leader1: Hi, room for a mage?" and told == nil, sent)
+row1.whisper.scripts.OnEnter(row1.whisper)
+quickBox:SetText("   ")
+quickBox.scripts.OnEditFocusLost(quickBox)
+check("an emptied message is unset", OpenSpotDB.quickWhisper == nil, OpenSpotDB.quickWhisper)
+ctrlDown = false
 fire("CHAT_MSG_WHISPER_INFORM", "hi", "Leader1-Forever")
 row1 = rowFor(1)
 check("a whispered leader's row is tagged", row1.tag.text == "Whispered <1m", row1.tag.text)
@@ -473,6 +510,16 @@ check("debug report stored", type(OpenSpotDB.report) == "table" and #OpenSpotDB.
 ok, out = slash("OPENSPOT", "probe")
 check("/openspot probe runs", ok and OpenSpotDB.report and OpenSpotDB.report[2]
   and OpenSpotDB.report[2]:find("player level 20", 1, true), OpenSpotDB.report and table.concat(OpenSpotDB.report or {}, "\n"))
+local wasListed = listed
+listed = nil
+OpenSpotCharDB.activities = { [799] = true }
+local timersBefore = #timers
+ok, out = slash("OPENSPOT", "probe list")
+for i = timersBefore + 1, #timers do timers[i]() end
+local listReport = table.concat(OpenSpotDB.report or {}, "\n")
+check("/openspot probe list lists and reports", ok and listed == 799
+  and listReport:find("CreateListing(fdj): ok", 1, true) and listReport:find("after 2s", 1, true), out .. "\n" .. listReport)
+listed = wasListed
 ok, out = slash("OPENSPOT", "settings")
 check("/openspot settings runs", ok, out)
 ok, out = slash("OPENSPOT", "")

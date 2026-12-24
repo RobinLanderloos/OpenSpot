@@ -22,6 +22,8 @@ local function debugReport()
   Report.Say("toggle hooked: " .. tostring(ns.Toggle.diag.hooked) .. ", useBlizzard: " .. tostring(ns.db.useBlizzard))
   Report.Add("search: " .. keys(ns.Search.diag.lastSearch or {}) .. " | toggle: " .. keys(ns.Toggle.diag)
     .. " | lastWhisperTarget: " .. tostring(ns.Search.diag.lastWhisperTarget))
+  local quick = ns.Search.diag.lastQuickWhisper
+  if quick then Report.Add("last Ctrl+click whisper: " .. quick.name .. " ok=" .. tostring(quick.ok) .. " " .. tostring(quick.err)) end
   Report.Add("whispers: " .. keys(OpenSpotCharDB.whispers or {}))
   Report.Add("dock: " .. keys(ns.Window.dockDiag or {}))
   local party = {}
@@ -174,10 +176,79 @@ local function probeReport()
   print("|cff40c0ffOpenSpot:|r " .. L.DEBUG_DONE)
 end
 
+-- /openspot probe list: can an addon list the player? Tries
+-- C_LFGList.CreateListing for one ticked activity (the typed command is a
+-- hardware event, like a button click), in the argument shapes the client
+-- may want, and records errors, blocked-action events and the resulting
+-- active entry. Delist afterwards in Blizzard's window.
+local listProbe
+local function probeList()
+  local C = C_LFGList
+  local log = {}
+  local function add(text) log[#log + 1] = text end
+  add("CreateListing=" .. type(C.CreateListing) .. " UpdateListing=" .. type(C.UpdateListing)
+    .. " RemoveListing=" .. type(C.RemoveListing) .. " GetPremadeGroupFinderStyle: " .. call(C.GetPremadeGroupFinderStyle))
+  add("GetLFGRoles: " .. call(_G.GetLFGRoles) .. " | GetAvailableRoles: " .. call(C.GetAvailableRoles)
+    .. " | C_LFGListRoles.GetRoles: " .. call(type(C_LFGListRoles) == "table" and C_LFGListRoles.GetRoles))
+  add("before: HasActiveEntryInfo " .. call(C.HasActiveEntryInfo) .. " | entry " .. call(C.GetActiveEntryInfo))
+
+  local activity
+  for id in pairs(OpenSpotCharDB.activities or {}) do activity = id; break end
+  if C.HasActiveEntryInfo and C.HasActiveEntryInfo() then
+    add("already listed: delist first, then run /openspot probe list again")
+  elseif not activity then
+    add("no ticked activity: tick one dungeon in OpenSpot first")
+  else
+    add("activity " .. activity .. ": " .. call(C.GetActivityInfoTable, activity))
+    -- First the shape ForeverDungeonJournal (installed, Systems/LFGButton.lua) uses.
+    local shapes = {
+      { "fdj", function() return C.CreateListing({ activityIDs = { activity }, newPlayerFriendly = false }) end },
+      { "array", function() return C.CreateListing({ activity }) end },
+      { "table", function() return C.CreateListing({ activityIDs = { activity } }) end },
+      { "number", function() return C.CreateListing(activity) end },
+    }
+    for _, shape in ipairs(shapes) do
+      local result = { pcall(shape[2]) }
+      add("CreateListing(" .. shape[1] .. "): " .. (result[1] and ("ok " .. tostring(result[2])) or ("error: " .. tostring(result[2]))))
+      if result[1] then break end
+    end
+  end
+
+  -- The listing (or a blocked-action event) arrives asynchronously.
+  if not listProbe then
+    listProbe = CreateFrame("Frame")
+    for _, event in ipairs({ "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN", "LFG_LIST_ACTIVE_ENTRY_UPDATE" }) do
+      pcall(listProbe.RegisterEvent, listProbe, event)
+    end
+    listProbe:SetScript("OnEvent", function(_, event, ...)
+      local args = {}
+      for i = 1, select("#", ...) do args[#args + 1] = tostring((select(i, ...))) end
+      local report = ns.db.report or {}
+      report[#report + 1] = "event " .. event .. ": " .. table.concat(args, ", ")
+      ns.db.report = report
+    end)
+  end
+  Report.Start()
+  for _, line in ipairs(log) do Report.Add(line) end
+  Report.Finish(ns.db)
+  C_Timer.After(2, function()
+    local report = ns.db.report or {}
+    report[#report + 1] = "after 2s: HasActiveEntryInfo " .. call(C.HasActiveEntryInfo) .. " | entry " .. call(C.GetActiveEntryInfo)
+    ns.db.report = report
+    print("|cff40c0ffOpenSpot:|r " .. L.DEBUG_DONE)
+  end)
+end
+
 SLASH_OPENSPOT1 = "/openspot"
 SlashCmdList.OPENSPOT = function(msg)
   msg = (msg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
-  if msg == "probe" then
+  if msg == "probe list" then
+    local ok, err = pcall(probeList)
+    if not ok then
+      ns.db.report = { "probe list failed: " .. tostring(err) }
+      print("|cff40c0ffOpenSpot:|r probe list failed: " .. tostring(err))
+    end
+  elseif msg == "probe" then
     local ok, err = pcall(probeReport)
     if not ok then
       ns.db.report = { "probe failed: " .. tostring(err) }

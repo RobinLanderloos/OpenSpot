@@ -111,6 +111,17 @@ function Search.Invite(name)
   return ok
 end
 
+-- Sends text to a player right away. The row is tagged by the client's own
+-- CHAT_MSG_WHISPER_INFORM, so a whisper that didn't arrive isn't marked.
+function Search.SendWhisper(name, text)
+  if not name or not text then return false end
+  local send = type(C_ChatInfo) == "table" and C_ChatInfo.SendChatMessage or _G.SendChatMessage
+  if type(send) ~= "function" then return false end
+  local ok, err = pcall(send, text, "WHISPER", nil, name)
+  Search.diag.lastQuickWhisper = { name = name, ok = ok, err = not ok and tostring(err) or nil }
+  return ok
+end
+
 function Search.Whisper(name)
   if not name then return end
   if type(ChatFrame_SendTell) == "function" then

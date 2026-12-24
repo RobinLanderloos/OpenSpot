@@ -49,6 +49,37 @@ local function numberBox(panel, anchor, role)
   return text
 end
 
+-- The Ctrl+click whisper: a header, what it does and a wide text box.
+local function quickWhisperBox(panel, anchor)
+  local header = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+  header:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -28)
+  header:SetText(L.QUICK_HEADER)
+  local explain = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+  explain:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -6)
+  explain:SetWidth(520)
+  explain:SetJustifyH("LEFT")
+  explain:SetText(L.QUICK_HELP)
+  local box = ns.Skin.Input(ns.Skin.Create("EditBox", nil, panel, ns.Skin.TEMPLATES.Input))
+  box:SetSize(510, 20)
+  box:SetPoint("TOPLEFT", explain, "BOTTOMLEFT", 6, -10)
+  box:SetAutoFocus(false)
+  box:SetMaxBytes(256) -- the game's chat limit: 255 bytes plus the terminator
+  local function show()
+    box:SetText(ns.QuickWhisper() or "")
+    box:SetCursorPosition(0)
+  end
+  box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  box:SetScript("OnEscapePressed", function(self) show(); self:ClearFocus() end)
+  box:SetScript("OnEditFocusLost", function(self)
+    ns.db.quickWhisper = self:GetText()
+    ns.db.quickWhisper = ns.QuickWhisper()
+    show()
+  end)
+  help(box, L.QUICK_HEADER, L.QUICK_HELP)
+  refreshers[#refreshers + 1] = show
+  panel.quickWhisper = box
+end
+
 local function build()
   local panel = CreateFrame("Frame")
   panel:Hide()
@@ -72,6 +103,7 @@ local function build()
 
   local last = explain
   for _, role in ipairs(Fit.ROLES) do last = numberBox(panel, last, role) end
+  quickWhisperBox(panel, last)
 
   panel:SetScript("OnShow", function()
     for _, fn in ipairs(refreshers) do fn() end

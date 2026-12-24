@@ -142,6 +142,11 @@ local function updateRows()
     else
       row.data = data
       row.activity:SetText(data.activity)
+      -- What the listing is for, in the leader's own words (e.g. a quest).
+      local hasComment = data.comment ~= nil and data.comment ~= ""
+      row.comment:SetText(hasComment and data.comment or "")
+      row.activity:ClearAllPoints()
+      row.activity:SetPoint("LEFT", row, "LEFT", COL.activity[1], hasComment and 14 or 0)
       -- The latest of a whisper or an invite tags the row.
       local sentAt = data.leader and Whispers.SentAt(whisperStore(), data.leader, now)
       local invitedAt = data.leader and Whispers.SentAt(inviteStore(), data.leader, now)
@@ -262,6 +267,13 @@ local function buildRow(parent, i)
     return fs
   end
   row.activity = text(COL.activity[1], COL.activity[2])
+  -- Up to two small lines under the activity; the tooltip has the full text.
+  row.comment = text(COL.activity[1], COL.activity[2], "GameFontNormalSmall")
+  row.comment:ClearAllPoints()
+  row.comment:SetPoint("TOPLEFT", row, "LEFT", COL.activity[1], 5)
+  row.comment:SetJustifyV("TOP")
+  row.comment:SetWordWrap(true)
+  row.comment:SetMaxLines(2)
   row.leader = text(COL.leader[1], COL.leader[2])
   row.tag = text(COL.leader[1], COL.leader[2], "GameFontGreen")
   row.tag:ClearAllPoints()
@@ -303,15 +315,27 @@ local function buildRow(parent, i)
 
   row.whisper = button(row, L.WHISPER, COL.whisper[2], 28)
   row.whisper:SetPoint("LEFT", row, "LEFT", COL.whisper[1], 0)
-  row.whisper:SetScript("OnClick", function() Search.Whisper(row.data and row.data.leader) end)
+  row.whisper:SetScript("OnClick", function()
+    local name = row.data and row.data.leader
+    if not IsControlKeyDown() then return Search.Whisper(name) end
+    local message = ns.QuickWhisper()
+    if message then
+      Search.SendWhisper(name, message)
+    else
+      print("|cff40c0ffOpenSpot:|r " .. L.QUICK_UNSET)
+    end
+  end)
   row.whisper:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText(L.WHISPER)
     -- Recruiting a pair or trio: their leader is in a group already.
     if ns.Recruiting() and row.data and row.data.listing.numMembers > 1 then
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetText(L.WHISPER)
       GameTooltip:AddLine(L.INVITE_GROUP_TIP, 1, 1, 1, true)
-      GameTooltip:Show()
     end
+    local message = ns.QuickWhisper()
+    GameTooltip:AddLine(L.WHISPER_TIP, 1, 1, 1, true)
+    GameTooltip:AddLine(message and L.QUICK_TIP:format(message) or L.QUICK_TIP_UNSET, 1, 1, 1, true)
+    GameTooltip:Show()
   end)
   row.whisper:SetScript("OnLeave", function() GameTooltip:Hide() end)
 

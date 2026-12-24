@@ -22,6 +22,13 @@ function ns.Settings()
   return { template = ns.db.template }
 end
 
+-- The message Ctrl+click on Whisper sends (account-wide), or nil when unset.
+function ns.QuickWhisper()
+  local text = ns.db.quickWhisper
+  text = type(text) == "string" and text:match("^%s*(.-)%s*$") or ""
+  return text ~= "" and text or nil
+end
+
 function ns.PartySize()
   if IsInGroup and IsInGroup() then return math.max(1, GetNumGroupMembers() or 1) end
   return 1
